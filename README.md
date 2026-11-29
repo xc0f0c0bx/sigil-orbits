@@ -5,7 +5,7 @@ Drawings of text and music on circles and spheres.
 The project has two pages. Both run in a browser without a build step.
 
 - **Sigil Translator** (`sigil-translator/`): put the letters of an alphabet on a circle, then draw a text as a line from letter to letter. It knows several alphabets and codes (Latin, ASCII, UTF-8, UTF-16, phonetics, Morse code, Braille), a 3D sphere, and two songs as orbits.
-- **Ave Maria Orbits** (`sphere-gl/`): a WebGL2 page that draws sung music as orbits on nested spheres. It holds Schubert's *Ave Maria* (opening bars), a 22-bar excerpt of Mendelssohn's *Ave Maria* Op. 23 No. 2, and the complete Mendelssohn piece (143 bars, eight voices and organ) with sound.
+- **Ave Maria Orbits** (`sphere-gl/`): a WebGL2 page that draws sung music as orbits on nested spheres. It holds an excerpt of Schubert's *Ave Maria*, a 22-bar excerpt of Mendelssohn's *Ave Maria* Op. 23 No. 2, and the complete Mendelssohn piece (143 bars, eight voices and organ) with sound.
 
 ## How the orbit model works
 
@@ -20,7 +20,7 @@ The project has two pages. Both run in a browser without a build step.
 | Folder | Content |
 | --- | --- |
 | `sigil-translator/` | The translator page: `index.html`, `sigil-core.js`, and the generated `music.js`. |
-| `sphere-gl/` | The WebGL page: `index.html`, the generated `music-core.js`, copies of the shaders in `shaders/`, and 3D models in `models/`. |
+| `sphere-gl/` | The WebGL page: `index.html`, the generated `music-core.js`, copies of the shaders in `shaders/` (the page holds the current shaders; a copy can be older), and 3D models in `models/`. |
 | `music-src/` | The one source of the orbit code (`music.template.js`), the build script and the model exporter. |
 | `mendelssohn/` | The MusicXML reader, the choir scripts, the note data they write, hand fixes for the words, and the score file in `source/`. |
 | `ave-maria/` | The first Schubert version: a LilyPond reader, note data and a preview page. |
