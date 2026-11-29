@@ -1,0 +1,725 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sigil Translator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Noto+Sans:wght@400;500&display=swap">
+<style>
+/* Layout: an instrument panel. Controls in a narrow left column, the wheel as the large stage on the right, the readout and the comparison wheels below. */
+:root {
+  --bg: #eceef2;
+  --panel: #f7f8fa;
+  --ink: #161a23;
+  --muted: #5a6274;
+  --faint: #9aa1b0;
+  --rule: #cfd4dd;
+  --accent: #2b47d4;
+  --accent-ink: #ffffff;
+  --danger: #b4232f;
+  --w1: #2b47d4; --w2: #0e8a74; --w3: #c27a06; --w4: #c0303d; --w5: #7a3fc4; --w6: #4f7a12;
+  --font-display: 'Bricolage Grotesque', 'Inter', system-ui, sans-serif;
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --font-glyph: 'Noto Sans', 'Inter', 'Segoe UI Symbol', 'Apple Symbols', system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1117; --panel: #171a22; --ink: #e5e8ef; --muted: #9098aa; --faint: #5d6476; --rule: #2a2f3b;
+    --accent: #8ea0ff; --accent-ink: #0f1117; --danger: #ff7b85;
+    --w1: #8ea0ff; --w2: #4fd1b3; --w3: #f0b03c; --w4: #ff7b85; --w5: #c39bff; --w6: #a6d45a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1117; --panel: #171a22; --ink: #e5e8ef; --muted: #9098aa; --faint: #5d6476; --rule: #2a2f3b;
+  --accent: #8ea0ff; --accent-ink: #0f1117; --danger: #ff7b85;
+  --w1: #8ea0ff; --w2: #4fd1b3; --w3: #f0b03c; --w4: #ff7b85; --w5: #c39bff; --w6: #a6d45a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.02em; margin: 0; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 62ch; }
+h2 { font-family: var(--font-display); font-weight: 500; font-size: 19px; margin: 0; letter-spacing: -0.01em; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); font-weight: 500; }
+.main { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width: 860px) { .main { grid-template-columns: minmax(0, 1fr); } }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+textarea, input[type=text] {
+  width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 10px 12px; resize: vertical;
+}
+textarea { min-height: 84px; }
+textarea:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; align-self: flex-start; }
+.seg button { border: 0; border-radius: 0; }
+.seg button + button { border-left: 1px solid var(--rule); }
+button {
+  font: inherit; font-size: 13px; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 11px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--muted); }
+button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.group { display: flex; flex-direction: column; gap: 6px; }
+.group + .group { margin-top: 4px; }
+.err { color: var(--danger); font-size: 13px; min-height: 0; }
+.hint { color: var(--muted); font-size: 13px; }
+.ipa-field { font-family: var(--font-glyph); font-size: 17px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stage { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.stage-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: baseline; }
+.stage svg { width: 100%; height: auto; display: block; max-width: 680px; margin: 0 auto; }
+.stats { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.readout { display: flex; flex-direction: column; gap: 12px; }
+.words { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.word { max-width: 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 3px; align-items: center; padding-left: 8px; border-left: 3px solid var(--wc, var(--muted)); border-radius: 0; }
+.tok { font-family: var(--font-mono); font-size: 12px; padding: 2px 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--rule); white-space: nowrap; }
+.tok.glyph { font-family: var(--font-glyph); font-size: 14px; }
+.tok small { color: var(--faint); font-size: 10px; margin-right: 3px; }
+.skipped { font-size: 13px; color: var(--danger); }
+.sphere-wrap { display: flex; flex-direction: column; gap: 10px; }
+#sphere { width: 100%; max-width: 680px; aspect-ratio: 1; margin: 0 auto; display: block; touch-action: none; cursor: grab; }
+#sphere:active { cursor: grabbing; }
+.sphere-info { font-family: var(--font-mono); font-size: 12px; color: var(--muted); line-height: 1.7; font-variant-numeric: tabular-nums; }
+.sphere-info b { color: var(--ink); font-weight: 500; }
+input[type=range] { accent-color: var(--accent); flex: 1; min-width: 120px; }
+.listing { margin: 0; font-family: var(--font-mono); font-size: 12px; line-height: 1.6; background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; overflow-x: auto; max-height: 360px; overflow-y: auto; white-space: pre; color: var(--ink); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+.mini { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 10px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.mini[aria-pressed="true"] { background: var(--panel); color: var(--ink); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.mini svg { width: 100%; height: auto; }
+.mini .t { font-weight: 500; font-size: 13px; }
+.mini .s { font-size: 11px; color: var(--muted); font-family: var(--font-mono); }
+.section { display: flex; flex-direction: column; gap: 12px; }
+.toast { font-size: 13px; color: var(--muted); min-height: 1.2em; }
+@media (prefers-reduced-motion: no-preference) { .path-anim { transition: opacity .2s; } }
+.music-wrap { display:grid; grid-template-columns:minmax(0,560px) minmax(0,1fr); gap:24px; align-items:start; }
+@media (max-width: 860px) { .music-wrap { grid-template-columns:1fr; } }
+#av { width:100%; max-width:560px; aspect-ratio:1; display:block; touch-action:none; cursor:grab; }
+.av-now { font-size:14px; color:var(--muted); min-height:46px; line-height:1.6; margin:8px 0; }
+.av-now b { color:var(--ink); font-weight:600; }
+.av-ipa { font-family:var(--font-glyph); color:var(--ink); }
+.av-leg { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--muted); }
+.av-leg span { display:inline-flex; align-items:center; gap:6px; }
+.av-leg i { display:inline-block; width:18px; height:3px; border-radius:2px; }
+.music-notes p { margin:0 0 10px; font-size:14px; line-height:1.55; color:var(--muted); }
+.music-notes b { color:var(--ink); font-weight:600; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Sigil Translator</h1>
+    <p>Type any text. Each symbol system puts its symbols on a circle, and your text becomes a path that connects them in order.</p>
+  </header>
+
+  <div class="main">
+    <form class="panel" id="controls" autocomplete="off">
+      <div class="field">
+        <div class="row" style="justify-content:space-between">
+          <label class="label" for="txt">Your text</label>
+          <div class="seg" role="group" aria-label="Input type">
+            <button type="button" id="modeText" aria-pressed="true">Text</button>
+            <button type="button" id="modeHex" aria-pressed="false">UTF-8 hex</button>
+          </div>
+        </div>
+        <textarea id="txt" spellcheck="false">christopher frederick che bösch</textarea>
+        <div class="err" id="txtErr" role="alert"></div>
+      </div>
+
+      <div class="field">
+        <span class="label">Symbol system</span>
+        <div id="systems"></div>
+        <div class="hint" id="sysNote"></div>
+      </div>
+
+      <div class="field" id="ipaBox" hidden>
+        <div class="row" style="justify-content:space-between">
+          <label class="label" for="ipa">IPA (you can edit this)</label>
+          <div class="seg" role="group" aria-label="Pronunciation">
+            <button type="button" id="langDe" aria-pressed="true">German</button>
+            <button type="button" id="langEn" aria-pressed="false">English</button>
+          </div>
+        </div>
+        <input type="text" id="ipa" class="ipa-field" spellcheck="false">
+        <div class="row">
+          <button type="button" id="ipaReset">Rebuild from text</button>
+          <span class="hint" id="ipaHint">Rules give a rough guess.</span>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Ring order</span>
+        <div class="seg" role="group" aria-label="Ring order">
+          <button type="button" id="orderStd" aria-pressed="true">Standard</button>
+          <button type="button" id="orderOpt" aria-pressed="false">Shortest lines</button>
+        </div>
+        <span class="hint" id="orderHint"></span>
+      </div>
+
+      <div class="field">
+        <span class="label">Copy</span>
+        <div class="row">
+          <button type="button" id="copySvg">Copy SVG</button>
+          <button type="button" id="copyTok">Copy symbols</button>
+        </div>
+        <div class="toast" id="toast" aria-live="polite"></div>
+      </div>
+    </form>
+
+    <section class="stage" aria-label="Sigil">
+      <div class="stage-head">
+        <h2 id="stageTitle">UTF-8 bytes</h2>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" id="viewRing" aria-pressed="true">Ring</button>
+          <button type="button" id="viewSphere" aria-pressed="false">Sphere</button>
+        </div>
+        <span class="stats" id="stats" style="width:100%"></span>
+      </div>
+      <svg id="big" viewBox="-80 -10 840 700" role="img" aria-labelledby="bigTitle"><title id="bigTitle">Sigil</title></svg>
+      <div class="sphere-wrap" id="sphereBox" hidden>
+        <canvas id="sphere" role="img" aria-label="3D sigil on a sphere. Drag to turn it."></canvas>
+        <div class="row">
+          <label class="label" for="alpha">Step angle <span style="text-transform:none">α</span></label>
+          <input type="range" id="alpha" min="10" max="180" step="1" value="72">
+          <span class="stats" id="alphaVal">72°</span>
+        </div>
+        <span class="hint">Each symbol turns the sphere by α around its own axis (the dots). Drag to look around.</span>
+        <div class="sphere-info" id="sphereInfo"></div>
+      </div>
+      <div class="readout">
+        <span class="label" id="readLabel">Translation, word by word</span>
+        <div class="words" id="words"></div>
+        <div class="skipped" id="skipped"></div>
+      </div>
+      <div class="readout" id="listingBox" hidden>
+        <div class="row" style="justify-content:space-between">
+          <span class="label">Assembly listing</span>
+          <button type="button" id="copyAsm">Copy listing</button>
+        </div>
+        <pre class="listing" id="listing" tabindex="0"></pre>
+      </div>
+    </section>
+  </div>
+
+  <section class="section">
+    <div class="row" style="justify-content:space-between">
+      <h2>The same text in every system</h2>
+      <span class="hint">Select a wheel to open it above.</span>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+  <section class="section" id="music">
+    <div class="row" style="justify-content:space-between">
+      <h2 id="avTitle">Music: Schubert, Ave Maria (D 839), bars 3–8</h2>
+      <span class="hint">Drag to turn the sphere</span>
+    </div>
+    <div class="music-wrap">
+      <div>
+        <div class="row" style="gap:8px">
+          <button type="button" id="avPlay">Play</button>
+          <button type="button" id="avStop" disabled>Stop</button>
+          <div class="seg" role="group" aria-label="Piece">
+            <button type="button" id="avPiece-schubert" aria-pressed="true">Schubert</button>
+            <button type="button" id="avPiece-mendelssohn" aria-pressed="false">Mendelssohn</button>
+          </div>
+          <div class="seg" role="group" aria-label="Layout" style="margin-left:auto">
+            <button type="button" id="avLayDepth" aria-pressed="true">Depth</button>
+            <button type="button" id="avLaySurface" aria-pressed="false">Surface</button>
+          </div>
+        </div>
+        <canvas id="av" role="img" aria-label="The first verse drawn as a path on a sphere"></canvas>
+        <div class="av-now" id="avNow" aria-live="polite"></div>
+        <div class="av-leg" id="avLeg"></div>
+      </div>
+      <div class="music-notes">
+        <p><b>Depth layout.</b> Vowels sit where the IPA vowel chart puts them: close vowels like [i] and [u] near the top, open vowels like [a] near the bottom, front vowels on one side and back vowels on the other. Rounded vowels sit on the far side. A diphthong sits midway between its two vowels.</p>
+        <p><b>Notes inside out.</b> Higher notes orbit on bigger spheres, lower notes on smaller ones. So the bass line sits deep inside and the high voices near the surface; in the Mendelssohn choir every voice has its own orbit at its own depth, all moving at once. The dashed rings mark the octaves of the key's tonic, and the grey line is the bass or organ frame.</p>
+        <p><b>Surface layout.</b> Everything sits on the surface, and vowels follow the same order as the Phonetics system above.</p>
+        <p><b>In both layouts</b> the voice turns around its vowel's point, once per whole note at the key's tonic, and faster for higher notes. Each consonant adds a turn of about 20° (thin lines). In the Depth layout a consonant turns around the place where it is formed: lips at the front, then tongue tip, tongue back and throat; full stops high, r and l low; voiced on one side, voiceless on the other. In the Surface layout the consonants follow the order of the Phonetics system. The bass turns the whole frame around its pitch class on the equator, in circle-of-fifths order. In the Surface layout the dashed path is the bass frame alone.</p>
+        <p id="avPieceNote"></p>
+        <p>The mapping rules are this page's own convention, and the IPA is approximate.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="sigil-core.js"></script>
+<script>
+(function () {
+  const S = window.SigilCore;
+  const $ = id => document.getElementById(id);
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (t, a, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const WC = n => `var(--w${(n % 6) + 1})`;
+
+  const state = {
+    system: 'austrian30', mode: 'text', lang: 'de', ipa: null, ipaEdited: false,
+    orderMode: 'std', order: null, text: ''
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem('sigil-translator') || 'null');
+    if (saved && typeof saved.text === 'string') { $('txt').value = saved.text; state.system = saved.system || state.system; state.lang = saved.lang || 'de'; }
+  } catch (e) {}
+
+  function save() {
+    try { localStorage.setItem('sigil-translator', JSON.stringify({ text: state.text, system: state.system, lang: state.lang })); } catch (e) {}
+  }
+
+  // ---------- system chips ----------
+  const groups = {};
+  S.SYSTEMS.forEach(s => (groups[s.group] = groups[s.group] || []).push(s));
+  const sysBox = $('systems');
+  Object.entries(groups).forEach(([g, list]) => {
+    const wrap = document.createElement('div'); wrap.className = 'group';
+    const h = document.createElement('span'); h.className = 'hint'; h.textContent = g; wrap.appendChild(h);
+    const chips = document.createElement('div'); chips.className = 'chips';
+    list.forEach(s => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = s.name; b.dataset.sys = s.id;
+      b.onclick = () => selectSystem(s.id);
+      chips.appendChild(b);
+    });
+    wrap.appendChild(chips); sysBox.appendChild(wrap);
+  });
+
+  // ---------- input ----------
+  function currentText() {
+    const raw = $('txt').value;
+    $('txtErr').textContent = '';
+    if (state.mode === 'hex') {
+      if (!raw.trim()) return '';
+      try { return S.decodeHexUTF8(raw); }
+      catch (e) { $('txtErr').textContent = e.message && e.message.startsWith('Hex') ? e.message : 'These bytes are not valid UTF-8. Check for a missing or extra byte.'; return null; }
+    }
+    return raw;
+  }
+
+  function opts() {
+    return { lang: state.lang, ipa: state.ipaEdited ? $('ipa').value : null };
+  }
+
+  // ---------- ring geometry ----------
+  function geometry(size) {
+    const c = size / 2;
+    return { c, r: size * 0.355, R: size * 0.405, arc: size * 0.45 };
+  }
+  const angleOf = (pos, N) => -Math.PI / 2 + 2 * Math.PI * (pos + 0.5) / N;
+
+  function arcPath(c, rad, a0, a1) {
+    const p0 = [c + rad * Math.cos(a0), c + rad * Math.sin(a0)], p1 = [c + rad * Math.cos(a1), c + rad * Math.sin(a1)];
+    return `M${p0[0].toFixed(1)},${p0[1].toFixed(1)} A${rad},${rad} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p1[0].toFixed(1)},${p1[1].toFixed(1)}`;
+  }
+
+  function sectorsFor(res) {
+    const id = res.system.id;
+    if (res.sectors) {
+      return res.sectors.map((name, i) => ({ s: i * res.sectorSize, e: (i + 1) * res.sectorSize, name, hasUse: res.tokens.some(t => Math.floor(t.slot / res.sectorSize) === i) }));
+    }
+    if (id === 'ipa') {
+      const a = S.IPA_CONS.length, b = a + S.IPA_VOW.length;
+      return [{ s: 0, e: a, name: 'consonants' }, { s: a, e: b, name: 'vowels' }, { s: b, e: S.IPA_RING.length, name: 'diphthongs' }];
+    }
+    if (id === 'utf8') return [{ s: 0, e: 128, name: 'ASCII' }, { s: 128, e: 192, name: 'continuation' }, { s: 192, e: 224, name: '2-byte lead' }, { s: 224, e: 240, name: '3-byte' }, { s: 240, e: 256, name: '4-byte' }];
+    if (id === 'latin1') return [{ s: 0, e: 32, name: 'control', dim: true }, { s: 32, e: 127, name: 'ASCII' }, { s: 127, e: 160, name: 'control', dim: true }, { s: 160, e: 256, name: 'Latin-1' }];
+    if (id === 'morse') {
+      const out = []; let start = 0;
+      res.ring.forEach((k, i) => {
+        const len = S.MORSE[k].length, next = res.ring[i + 1];
+        if (!next || S.MORSE[next].length !== len) { out.push({ s: start, e: i + 1, name: len + (len === 1 ? ' signal' : ' signals') }); start = i + 1; }
+      });
+      return out;
+    }
+    if (id === 'western114') return [{ s: 0, e: 26, name: 'A–Z' }, { s: 26, e: 52, name: 'a–z' }, { s: 52, e: 114, name: 'accented' }];
+    return null;
+  }
+
+  function slotLabel(res, slot) {
+    const ring = res.ring, v = ring[slot];
+    if (res.system.bytes) {
+      if (res.system.id === 'latin1' && (slot >= 0x20 && slot < 0x7F || slot >= 0xA0)) return slot === 0x20 ? '␣' : String.fromCharCode(slot);
+      return S.hex(slot);
+    }
+    if (v === ' ') return '␣';
+    return v;
+  }
+
+  // ---------- renderer ----------
+  function render(svg, res, o) {
+    const size = o.size, g = geometry(size), N = res.ring.length;
+    const order = o.order;
+    const posOf = slot => order ? order[slot] : slot;
+    const pt = (slot, rad) => { const a = angleOf(posOf(slot), N); return [g.c + rad * Math.cos(a), g.c + rad * Math.sin(a)]; };
+    while (svg.lastChild && svg.lastChild.tagName !== 'title') svg.removeChild(svg.lastChild);
+    const small = !o.labels;
+
+    svg.appendChild(el('circle', { cx: g.c, cy: g.c, r: g.r, fill: 'none', stroke: 'var(--rule)', 'stroke-width': small ? 1 : 1 }));
+
+    // sector arcs (only in standard order, where sectors are contiguous)
+    const secs = sectorsFor(res);
+    if (secs && !order) {
+      secs.forEach(sc => {
+        const a0 = angleOf(sc.s, N) - Math.PI / N + 0.012, a1 = angleOf(sc.e - 1, N) + Math.PI / N - 0.012;
+        svg.appendChild(el('path', { d: arcPath(g.c, g.arc, a0, a1), fill: 'none', stroke: sc.dim ? 'var(--rule)' : 'var(--faint)', 'stroke-width': small ? 2 : 1.5, 'stroke-dasharray': sc.dim ? '3 3' : 'none' }));
+        if (!small && (!res.sectors || sc.hasUse)) {
+          const am = (a0 + a1) / 2, rr = g.arc + 14;
+          const x = g.c + rr * Math.cos(am), y = g.c + rr * Math.sin(am);
+          const anchor = Math.abs(Math.cos(am)) < 0.25 ? 'middle' : (Math.cos(am) > 0 ? 'start' : 'end');
+          svg.appendChild(el('text', { x: x.toFixed(1), y: (y + 4).toFixed(1), 'text-anchor': anchor, 'font-size': 12, fill: 'var(--muted)', 'font-family': 'var(--font-body)' }, sc.name));
+        }
+      });
+    }
+
+    const used = new Set(res.tokens.map(t => t.slot));
+    // ticks / dots
+    const labelAll = o.labels && N <= 120;
+    const usedPos = new Set([...used].map(posOf));
+    for (let s = 0; s < N; s++) {
+      if (res.sectors && !res.ring[s] && !used.has(s)) continue;
+      const on = used.has(s);
+      if (N > 120 && !on) {
+        if (s % 16 === 0 || !small) {
+          const [x1, y1] = pt(s, g.r + 2), [x2, y2] = pt(s, g.r + (s % 16 === 0 ? 10 : 5));
+          svg.appendChild(el('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1), stroke: 'var(--faint)', 'stroke-width': s % 16 === 0 ? 1 : 0.5 }));
+        }
+        continue;
+      }
+      const [x, y] = pt(s, g.r);
+      svg.appendChild(el('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: on ? (small ? 2 : 2.6) : (small ? 1 : 1.4), fill: on ? 'var(--ink)' : 'var(--faint)' }));
+      if (o.labels && res.system.braille) {
+        const [bx, by] = pt(s, g.R + 2), m = s, sp = 5.2;
+        for (let d = 0; d < 6; d++) {
+          const col = d < 3 ? 0 : 1, row = d % 3, raised = (m >> d) & 1;
+          svg.appendChild(el('circle', { cx: (bx + (col - 0.5) * sp).toFixed(1), cy: (by + (row - 1) * sp).toFixed(1), r: raised ? 1.9 : 0.9,
+            fill: raised ? (on ? 'var(--ink)' : 'var(--muted)') : 'var(--rule)' }));
+        }
+        continue;
+      }
+      if (labelAll || (o.labels && on)) {
+        const p = posOf(s);
+        const stagger = !labelAll && usedPos.has((p - 1 + N) % N) && !usedPos.has((p - 2 + N) % N) ? 1 : (!labelAll && usedPos.has((p - 1 + N) % N) ? (p % 3) : 0);
+        const [lx, ly] = pt(s, g.R + stagger * 16);
+        const fs = N <= 40 ? 17 : (N <= 120 ? 13 : 12);
+        const isHex = res.system.bytes && res.system.id !== 'latin1';
+        svg.appendChild(el('text', { x: lx.toFixed(1), y: (ly + fs * 0.35).toFixed(1), 'text-anchor': 'middle', 'font-size': fs,
+          'font-family': isHex ? 'var(--font-mono)' : 'var(--font-glyph)', 'font-weight': on ? 500 : 400, fill: on ? 'var(--ink)' : 'var(--faint)' }, slotLabel(res, s)));
+      }
+    }
+    if (o.labels && N > 120 && res.system.bytes && !order) {
+      [0, 64, 128, 192].forEach(s => { const [x, y] = pt(s, g.r - 18); svg.appendChild(el('text', { x: x.toFixed(1), y: (y + 4).toFixed(1), 'text-anchor': 'middle', 'font-size': 11, 'font-family': 'var(--font-mono)', fill: 'var(--faint)' }, '0x' + S.hex(s))); });
+    }
+
+    // path segments
+    const T = res.tokens;
+    const sw = small ? 1.3 : 2;
+    for (let k = 1; k < T.length; k++) {
+      const a = T[k - 1], b = T[k];
+      const gap = a.space || b.space;
+      if (!gap && a.word !== b.word && !res.continuous) continue;
+      if (a.slot === b.slot) continue;
+      const [x1, y1] = pt(a.slot, g.r), [x2, y2] = pt(b.slot, g.r);
+      svg.appendChild(el('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1),
+        stroke: gap ? 'var(--faint)' : WC(res.continuous ? b.word : a.word), 'stroke-width': gap ? sw * 0.6 : sw, 'stroke-dasharray': gap ? '4 4' : 'none', 'stroke-linecap': 'round', opacity: 0.85 }));
+    }
+    // doubled symbols (same slot twice in a row): small loop marker
+    for (let k = 1; k < T.length; k++) {
+      if (T[k].slot === T[k - 1].slot && !T[k].space && T[k].word === T[k - 1].word) {
+        const [x, y] = pt(T[k].slot, g.r - (small ? 5 : 8));
+        svg.appendChild(el('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: small ? 3 : 5, fill: 'none', stroke: WC(T[k].word), 'stroke-width': small ? 1 : 1.4 }));
+      }
+    }
+    const real = T.filter(t => !t.space);
+    if (real.length) {
+      const f = real[0], l = real[real.length - 1];
+      const [sx, sy] = pt(f.slot, g.r); svg.appendChild(el('circle', { cx: sx.toFixed(1), cy: sy.toFixed(1), r: small ? 3.5 : 6, fill: WC(f.word) }));
+      const [ex, ey] = pt(l.slot, g.r); svg.appendChild(el('circle', { cx: ex.toFixed(1), cy: ey.toFixed(1), r: small ? 3.5 : 5.5, fill: 'none', stroke: WC(l.word), 'stroke-width': 1.6 }));
+    } else if (o.labels) {
+      svg.appendChild(el('text', { x: g.c, y: g.c, 'text-anchor': 'middle', 'font-size': 15, fill: 'var(--muted)', 'font-family': 'var(--font-body)' }, 'Nothing to draw in this system'));
+    }
+  }
+
+  // ---------- shortest-lines search ----------
+  function optimizeOrder(res) {
+    const N = res.ring.length, T = res.tokens;
+    const pairs = [];
+    for (let k = 1; k < T.length; k++) {
+      const a = T[k - 1], b = T[k];
+      if ((a.space || b.space || a.word === b.word) && a.slot !== b.slot) pairs.push([a.slot, b.slot]);
+    }
+    if (!pairs.length) return null;
+    const bySlot = Array.from({ length: N }, () => []);
+    pairs.forEach((p, i) => { bySlot[p[0]].push(i); bySlot[p[1]].push(i); });
+    const chord = d => 2 * Math.sin(Math.PI * Math.abs(d) / N);
+    let best = null, bestC = Infinity;
+    for (let run = 0; run < 5; run++) {
+      const pos = Array.from({ length: N }, (_, i) => i);
+      for (let i = N - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [pos[i], pos[j]] = [pos[j], pos[i]]; }
+      const cost = () => pairs.reduce((s, [a, b]) => s + chord(pos[a] - pos[b]), 0);
+      let c = cost(), Temp = 2;
+      const local = (i, j) => { const set = new Set(bySlot[i].concat(bySlot[j])); let s = 0; set.forEach(pi => { const [a, b] = pairs[pi]; s += chord(pos[a] - pos[b]); }); return s; };
+      for (let it = 0; it < 40000; it++) {
+        const i = Math.random() * N | 0, j = Math.random() * N | 0;
+        if (i === j || (!bySlot[i].length && !bySlot[j].length)) continue;
+        const before = local(i, j);
+        [pos[i], pos[j]] = [pos[j], pos[i]];
+        const d = local(i, j) - before;
+        if (d <= 0 || Math.random() < Math.exp(-d / Temp)) c += d; else [pos[i], pos[j]] = [pos[j], pos[i]];
+        Temp *= 0.99985;
+      }
+      if (c < bestC) { bestC = c; best = pos.slice(); }
+    }
+    return best;
+  }
+
+  // ---------- readout ----------
+  function readout(res) {
+    const box = $('words'); box.innerHTML = '';
+    const byWord = new Map();
+    res.tokens.forEach(t => { if (t.space) return; if (!byWord.has(t.word)) byWord.set(t.word, []); byWord.get(t.word).push(t); });
+    const glyph = !res.system.bytes;
+    byWord.forEach((toks, w) => {
+      const d = document.createElement('div'); d.className = 'word'; d.style.setProperty('--wc', WC(w));
+      let lastSrc = null;
+      toks.forEach(t => {
+        const s = document.createElement('span'); s.className = 'tok' + (glyph ? ' glyph' : '');
+        const showSrc = (res.system.bytes || ['latin26', 'unicode', 'morse', 'braille'].includes(res.system.id)) && t.src !== lastSrc && res.system.id !== 'x64';
+        if (showSrc && res.system.id !== 'latin26') { const sm = document.createElement('small'); sm.textContent = t.src; s.appendChild(sm); }
+        s.appendChild(document.createTextNode(res.system.id === 'unicode' ? t.label : (t.label === ' ' ? '␣' : t.label)));
+        d.appendChild(s); lastSrc = t.src;
+      });
+      box.appendChild(d);
+    });
+    if (!byWord.size) { const p = document.createElement('span'); p.className = 'hint'; p.textContent = 'No symbols yet. Type some text above.'; box.appendChild(p); }
+    $('skipped').textContent = res.skipped.length ? `Not in this system, so not drawn: ${res.skipped.map(c => c === ' ' ? '␣' : c).join('  ')}` : '';
+  }
+
+  // ---------- main draw ----------
+  let lastRes = null;
+  function update(opt) {
+    const text = currentText();
+    if (text === null) return;
+    state.text = text;
+    if (state.system === 'ipa' && !state.ipaEdited) $('ipa').value = S.toIPA(text, state.lang);
+    const res = S.translate(state.system, text, opts());
+    lastRes = res;
+    const sys = res.system;
+    document.querySelectorAll('[data-sys]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sys === state.system));
+    $('sysNote').textContent = sys.note;
+    $('ipaBox').hidden = state.system !== 'ipa';
+    $('stageTitle').textContent = sys.name;
+    const real = res.tokens.filter(t => !t.space);
+    $('stats').textContent = `${res.ring.length} places · ${real.length} symbols · ${new Set(real.map(t => t.slot)).size} different`;
+    $('bigTitle').textContent = `Sigil of the text in ${sys.name}`;
+
+    const canOpt = res.ring.length <= 120 && !sys.dynamic;
+    $('orderOpt').disabled = !canOpt;
+    $('orderHint').textContent = canOpt ? (state.orderMode === 'opt' ? 'Letters moved so the lines are as short as possible.' : 'Letters in the system’s own order.') : 'Shortest lines works on rings of up to 120 places.';
+    if (!canOpt && state.orderMode === 'opt') { state.orderMode = 'std'; }
+    if (state.orderMode === 'opt' && (opt && opt.reopt || !state.order || state.order.length !== res.ring.length)) state.order = optimizeOrder(res);
+    if (state.orderMode === 'std') state.order = null;
+    $('orderStd').setAttribute('aria-pressed', state.orderMode === 'std');
+    $('orderOpt').setAttribute('aria-pressed', state.orderMode === 'opt');
+
+    render($('big'), res, { size: 680, labels: true, order: state.order });
+    const sph = state.view === 'sphere';
+    $('big').toggleAttribute('hidden', sph); $('sphereBox').hidden = !sph;
+    $('viewRing').setAttribute('aria-pressed', !sph); $('viewSphere').setAttribute('aria-pressed', sph);
+    $('copySvg').disabled = sph;
+    if (sph) { $('orderOpt').disabled = true; computeSphere(res); startSpin(); } else stopSpin();
+    $('listingBox').hidden = !res.listing;
+    $('readLabel').textContent = res.system.id === 'x64' ? 'Machine code, instruction by instruction' : 'Translation, word by word';
+    $('listing').textContent = res.listing || '';
+    readout(res);
+    drawGrid(text);
+    save();
+  }
+
+  function drawGrid(text) {
+    const grid = $('grid'); grid.innerHTML = '';
+    S.SYSTEMS.forEach(s => {
+      const res = S.translate(s.id, text, opts());
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mini'; b.setAttribute('aria-pressed', s.id === state.system);
+      const svg = document.createElementNS(NS, 'svg'); svg.setAttribute('viewBox', '0 0 300 300'); svg.setAttribute('role', 'img');
+      svg.appendChild(el('title', {}, s.name));
+      render(svg, res, { size: 300, labels: false, order: null });
+      const t = document.createElement('span'); t.className = 't'; t.textContent = s.name;
+      const real = res.tokens.filter(x => !x.space).length;
+      const st = document.createElement('span'); st.className = 's'; st.textContent = `${real} symbols` + (res.skipped.length ? ` · ${res.skipped.length} skipped` : '');
+      b.append(svg, t, st);
+      b.onclick = () => { selectSystem(s.id); $('big').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' }); };
+      grid.appendChild(b);
+    });
+  }
+
+  function selectSystem(id) {
+    state.system = id; state.order = null; state.orderMode = 'std';
+    if (id === 'ipa') state.ipaEdited = false;
+    update();
+  }
+
+
+  // ---------- sphere view (SO(3) walk) ----------
+  state.view = 'ring';
+  const view = { yaw: 0.7, pitch: -0.45 };
+  let walk = null, walkRes = null, spinning = false, userTurned = false;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const deg = r => (r * 180 / Math.PI);
+  const f3 = x => (x >= 0 ? ' ' : '−') + Math.abs(x).toFixed(3);
+  function computeSphere(res) {
+    const alpha = +$('alpha').value * Math.PI / 180;
+    walkRes = res;
+    walk = S.sphereWalk(res.tokens, res.ring.length, alpha);
+    const real = res.tokens.filter(t => !t.space);
+    const rev = S.sphereWalk(real.slice().reverse(), res.ring.length, alpha);
+    const d = deg(S.quatDistance(walk.q, rev.q));
+    const q = walk.q[0] < 0 ? walk.q.map(x => -x) : walk.q;
+    $('sphereInfo').innerHTML = '';
+    const lines = real.length ? [
+      ['Final orientation', `turn of ${deg(walk.aa.angle).toFixed(2)}° about axis (${walk.aa.axis.map(f3).join(',')})`],
+      ['Quaternion', `(${q.map(f3).join(',')})`],
+      ['Same symbols, reversed order', `ends ${d.toFixed(2)}° away`]
+    ] : [['', 'No symbols to walk.']];
+    lines.forEach(([k, v]) => { const div = document.createElement('div'); if (k) { const b = document.createElement('b'); b.textContent = k + ': '; div.appendChild(b); } div.appendChild(document.createTextNode(v)); $('sphereInfo').appendChild(div); });
+    drawSphere();
+  }
+  function project(v) {
+    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw);
+    const x = v[0] * cy + v[2] * sy, z = -v[0] * sy + v[2] * cy, y = v[1];
+    const cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    return [x, y * cp - z * sp, y * sp + z * cp];
+  }
+  function drawSphere() {
+    const cv = $('sphere'); if (!walk || $('sphereBox').hidden) return;
+    const dpr = window.devicePixelRatio || 1, Wc = cv.clientWidth || 600;
+    if (cv.width !== Math.round(Wc * dpr)) { cv.width = Math.round(Wc * dpr); cv.height = Math.round(Wc * dpr); }
+    const ctx = cv.getContext('2d'), W = cv.width, c = W / 2, R = W * 0.38;
+    const cs = getComputedStyle(document.documentElement), col = v => cs.getPropertyValue(v).trim();
+    const ink = col('--ink'), faint = col('--faint'), rule = col('--rule'), muted = col('--muted');
+    const wc = n => col(`--w${(n % 6) + 1}`);
+    const P = v => { const p = project(v); return [c + p[0] * R, c - p[1] * R, p[2]]; };
+    ctx.clearRect(0, 0, W, W);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2); ctx.strokeStyle = rule; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+    // equator and prime meridian
+    const ringPts = f => { const out = []; for (let i = 0; i <= 96; i++) { const t = i / 96 * Math.PI * 2; out.push(P(f(t))); } return out; };
+    [ringPts(t => [Math.cos(t), 0, Math.sin(t)]), ringPts(t => [Math.sin(t), Math.cos(t), 0])].forEach(pts => {
+      for (let i = 1; i < pts.length; i++) { ctx.globalAlpha = pts[i][2] > 0 ? 0.5 : 0.15; ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]); ctx.strokeStyle = rule; ctx.lineWidth = dpr; ctx.stroke(); }
+    });
+    const used = new Set(walkRes.tokens.filter(t => !t.space).map(t => t.slot));
+    // axes
+    walk.axes.forEach((a, i) => {
+      const [x, y, z] = P(a), on = used.has(i);
+      ctx.globalAlpha = z > 0 ? (on ? 1 : 0.55) : (on ? 0.35 : 0.12);
+      ctx.beginPath(); ctx.arc(x, y, (on ? 2.6 : 1.4) * dpr, 0, Math.PI * 2); ctx.fillStyle = on ? ink : faint; ctx.fill();
+    });
+    // path: back segments first, then front
+    const draw = front => walk.segs.forEach(sg => {
+      if (sg.gap) return;
+      const pts = sg.pts.map(P);
+      for (let i = 1; i < pts.length; i++) {
+        const zf = (pts[i][2] + pts[i - 1][2]) / 2;
+        if ((zf > 0) !== front) continue;
+        ctx.globalAlpha = front ? 0.95 : 0.22;
+        ctx.beginPath(); ctx.moveTo(pts[i - 1][0], pts[i - 1][1]); ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.strokeStyle = wc(sg.word); ctx.lineWidth = (front ? 2.2 : 1.4) * dpr; ctx.stroke();
+      }
+    });
+    draw(false); draw(true);
+    // vertices
+    walk.verts.forEach((v, i) => { const [x, y, z] = P(v); ctx.globalAlpha = z > 0 ? 0.9 : 0.25; ctx.beginPath(); ctx.arc(x, y, 1.8 * dpr, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill(); });
+    // labels of used axes (front only)
+    ctx.font = `${12 * dpr}px ${cs.getPropertyValue('--font-glyph')}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    used.forEach(i => {
+      const a = walk.axes[i], [x, y, z] = P(a.map(v => v * 1.09));
+      if (z <= 0) return; ctx.globalAlpha = 0.9; ctx.fillStyle = muted;
+      ctx.fillText(slotLabel(walkRes, i), x, y);
+    });
+    // start and end
+    const real = walk.segs.filter(sg => !sg.gap);
+    if (real.length) {
+      const [sx, sy2, sz] = P(walk.verts[0]); ctx.globalAlpha = sz > 0 ? 1 : 0.4; ctx.beginPath(); ctx.arc(sx, sy2, 5 * dpr, 0, Math.PI * 2); ctx.fillStyle = wc(real[0].word); ctx.fill();
+      const [ex, ey, ez] = P(walk.verts[walk.verts.length - 1]); ctx.globalAlpha = ez > 0 ? 1 : 0.4; ctx.beginPath(); ctx.arc(ex, ey, 5 * dpr, 0, Math.PI * 2); ctx.strokeStyle = wc(real[real.length - 1].word); ctx.lineWidth = 1.8 * dpr; ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  function tick() { if (!spinning) return; view.yaw += 0.003; drawSphere(); requestAnimationFrame(tick); }
+  function startSpin() { if (reduced || userTurned || spinning) return; spinning = true; requestAnimationFrame(tick); }
+  function stopSpin() { spinning = false; }
+  (function () {
+    const cv = $('sphere'); let drag = null;
+    cv.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; userTurned = true; stopSpin(); cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+      if (!drag) return;
+      view.yaw += (e.clientX - drag[0]) * 0.01; view.pitch = Math.max(-1.5, Math.min(1.5, view.pitch + (e.clientY - drag[1]) * 0.01));
+      drag = [e.clientX, e.clientY]; drawSphere();
+    });
+    const end = () => { drag = null; };
+    cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+    $('alpha').addEventListener('input', () => { $('alphaVal').textContent = $('alpha').value + '°'; if (walkRes) computeSphere(walkRes); });
+    $('viewRing').onclick = () => { state.view = 'ring'; update(); };
+    $('viewSphere').onclick = () => { state.view = 'sphere'; update(); };
+    window.addEventListener('resize', drawSphere);
+  })();
+
+  // ---------- events ----------
+  let deb;
+  $('txt').addEventListener('input', () => { clearTimeout(deb); state.ipaEdited = false; deb = setTimeout(() => update({ reopt: true }), 120); });
+  $('controls').addEventListener('submit', e => e.preventDefault());
+  $('modeText').onclick = () => {
+    if (state.mode === 'hex') { const t = currentText(); if (t !== null) $('txt').value = t; }
+    state.mode = 'text'; $('modeText').setAttribute('aria-pressed', true); $('modeHex').setAttribute('aria-pressed', false); update();
+  };
+  $('modeHex').onclick = () => {
+    if (state.mode === 'text') { $('txt').value = Array.from(new TextEncoder().encode($('txt').value)).map(S.hex).join(' '); }
+    state.mode = 'hex'; $('modeHex').setAttribute('aria-pressed', true); $('modeText').setAttribute('aria-pressed', false); update();
+  };
+  $('langDe').onclick = () => { state.lang = 'de'; state.ipaEdited = false; $('langDe').setAttribute('aria-pressed', true); $('langEn').setAttribute('aria-pressed', false); update({ reopt: true }); };
+  $('langEn').onclick = () => { state.lang = 'en'; state.ipaEdited = false; $('langEn').setAttribute('aria-pressed', true); $('langDe').setAttribute('aria-pressed', false); update({ reopt: true }); };
+  $('ipa').addEventListener('input', () => { state.ipaEdited = true; clearTimeout(deb); deb = setTimeout(() => update({ reopt: true }), 120); });
+  $('ipaReset').onclick = () => { state.ipaEdited = false; update({ reopt: true }); };
+  $('orderStd').onclick = () => { state.orderMode = 'std'; update(); };
+  $('orderOpt').onclick = () => { state.orderMode = 'opt'; update({ reopt: true }); };
+
+  function toast(msg) { $('toast').textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => { $('toast').textContent = ''; }, 2600); }
+  function copy(text, okMsg, fallbackEl) {
+    const done = () => toast(okMsg);
+    const fail = () => {
+      if (fallbackEl) { fallbackEl.value = text; fallbackEl.hidden = false; fallbackEl.select(); }
+      toast('Copy is blocked here. The text is selected below, so press Ctrl+C or ⌘C.');
+    };
+    try { navigator.clipboard.writeText(text).then(done, fail); } catch (e) { fail(); }
+  }
+  const fb = document.createElement('textarea'); fb.hidden = true; fb.setAttribute('aria-label', 'Copied text'); fb.style.marginTop = '6px'; fb.id = 'copyFallback';
+  $('toast').after(fb);
+
+  function svgString() {
+    const svg = $('big').cloneNode(true);
+    const cs = getComputedStyle(document.documentElement);
+    svg.setAttribute('xmlns', NS); svg.setAttribute('width', '840'); svg.setAttribute('height', '700');
+    let s = new XMLSerializer().serializeToString(svg);
+    s = s.replace(/var\((--[\w-]+)\)/g, (_, v) => cs.getPropertyValue(v).trim() || '#000');
+    const bg = cs.getPropertyValue('--panel').trim();
+    return s.replace(/<title[^>]*>[^<]*<\/title>/, m => m + `<rect x="-80" y="-10" width="840" height="700" fill="${bg}"/>`);
+  }
+  $('copyAsm').onclick = () => { if (lastRes && lastRes.listing) copy(lastRes.listing, 'Listing copied.', fb); };
+  $('copySvg').onclick = () => copy(svgString(), 'SVG copied. Paste it into a file ending in .svg, or into a design app.', fb);
+  $('copyTok').onclick = () => {
+    if (!lastRes) return;
+    const words = []; let cur = [], w = null;
+    lastRes.tokens.forEach(t => { if (t.space) { if (cur.length) words.push(cur.join(' ')); cur = []; return; } if (w !== null && t.word !== w && cur.length) { words.push(cur.join(' ')); cur = []; } cur.push(t.label); w = t.word; });
+    if (cur.length) words.push(cur.join(' '));
+    copy(words.join('  |  '), 'Symbols copied.', fb);
+  };
+
+  if (state.lang === 'en') { $('langEn').setAttribute('aria-pressed', true); $('langDe').setAttribute('aria-pressed', false); }
+  update();
+})();
+</script>
+<script src="music.js"></script>

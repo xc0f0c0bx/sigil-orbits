@@ -1,0 +1,5 @@
+{
+  "why": "In this CPDL export the solo's words for bars 12-14 are filed under Tenor II, which rests there; Tenor I has the notes but no words. Bar positions of those words fix the matching: 'a' opens bar 12, 've Ma' closes it (the two remaining notes), 'ri' opens bar 13 (B3 and D4 are a short run on it), 'a!' opens bar 14.",
+  "part": "P5",
+  "measures": { "12": ["a", "ve", "Ma"], "13": ["ri", null, null], "14": ["a!"] }
+}

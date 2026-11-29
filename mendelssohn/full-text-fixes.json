@@ -1,0 +1,4 @@
+{
+  "_note": "Tenor I staff, bars 138-143: the staff holds the solo tenor (words above the staff) and the choir tenors (words below). The line follows the solo from the second note of bar 138, so these notes take the solo words as the file prints them. One entry per sung note of the bar; null means the note keeps the vowel before it.",
+  "P5": { "138": ["e", "A", null], "139": [null], "140": ["ve", "Ma"], "141": ["ri"], "143": ["a."] }
+}

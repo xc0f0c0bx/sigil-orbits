@@ -1,0 +1,38 @@
+
+                           C       H       I
+                                   o
+                    S    -++o----+++------o---    R
+                     /o++++---+++       --------o\
+              K    ////    +++--------------  ---+++\   E
+                o//     ///                 -------+++o\
+              ///    ///                       ------\\\\\
+         T  ///   ///                     ------       \\\\  D
+           o/  ///                   -----              \\\o
+          | ///                ------                     \\\
+     P   ++/              ------                            \\   F
+        o+           ------                                   o
+       ||       ------
+       |   -----
+   O  o+---                                                     .  q
+      |
+      |
+      |
+   B  o                                                         .  w
+
+
+        .                                                     .
+     m                                                           x
+
+           .                                               .
+         u                                                   j
+
+                .                                     .
+              n                                         z
+                      .                         .
+                    v       .             .       a
+                                   .
+                           y       l       g
+
+
+ring order: h i r e d f q w x j z a g l y v n u m b o p t k s c
+name: christopher frederick che boesch

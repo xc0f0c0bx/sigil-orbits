@@ -1,0 +1,47 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sigil-translator",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8791",
+        "--directory",
+        "sigil-translator",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8791
+    },
+    {
+      "name": "ave-maria",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8792",
+        "--directory",
+        "ave-maria",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8792
+    },
+    {
+      "name": "sphere-gl",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8793",
+        "--directory",
+        "sphere-gl",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8793
+    }
+  ]
+}

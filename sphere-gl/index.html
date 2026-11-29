@@ -1,0 +1,618 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ave Maria Orbits</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a night-sky stage. The WebGL sphere fills the left; a narrow control column and the shader source sit beside and below it. Single dark theme by choice. */
+:root {
+  --night: #070a12;      /* stage and page ground */
+  --panel: #0e1320;      /* control column, code blocks */
+  --rule: #1f2738;
+  --ink: #e3e8f2;
+  --muted: #8b96ab;
+  --accent: #9fb4ff;     /* controls, focus */
+  --font-ui: 'Instrument Sans', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--night); color: var(--ink); }
+body { font-family: var(--font-ui); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 20px 48px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 20px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; }
+h1 { font-size: 26px; font-weight: 600; letter-spacing: -0.01em; margin: 0; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 70ch; }
+.stage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 900px) { .stage { grid-template-columns: 1fr; } }
+.view { position: relative; width: 100%; aspect-ratio: 1; max-width: 100%; border-radius: 10px; overflow: hidden; background: var(--night); border: 1px solid var(--rule); touch-action: none; cursor: grab; }
+.view canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#labels { pointer-events: none; }
+.viewcol { display: grid; gap: 10px; min-width: 0; }
+.caption { font-family: var(--font-mono); font-size: 12px; color: var(--muted); min-height: 3em; }
+.caption b { color: var(--ink); font-weight: 500; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 16px; display: grid; gap: 16px; }
+.field { display: grid; gap: 6px; }
+.label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.pieces { display: grid; gap: 6px; }
+.pieces button { text-align: left; }
+.seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 7px; overflow: hidden; }
+button { font: inherit; font-size: 14px; color: var(--ink); background: transparent; border: 1px solid var(--rule); border-radius: 7px; padding: 6px 12px; cursor: pointer; }
+.seg button { border: 0; border-radius: 0; }
+.seg button + button { border-left: 1px solid var(--rule); }
+button[aria-pressed="true"] { background: var(--accent); color: var(--night); }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+.val { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.legend span { display: flex; align-items: center; gap: 8px; }
+.legend i { width: 18px; height: 3px; border-radius: 2px; display: inline-block; }
+.note { font-size: 13px; color: var(--muted); margin: 0; }
+.err { color: #ff9aa2; font-size: 14px; }
+section h2 { font-size: 17px; font-weight: 600; margin: 0 0 6px; }
+.map { margin-bottom: 28px; max-width: 760px; }
+.map ul { margin: 0 0 10px; padding-left: 18px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.map li { margin-bottom: 4px; }
+.map li b { color: var(--ink); font-weight: 600; }
+section > p { margin: 0 0 12px; color: var(--muted); max-width: 75ch; }
+.shaders { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.code { background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; min-width: 0; display: grid; }
+.code .head { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.code pre { margin: 0; padding: 12px; overflow: auto; max-height: 340px; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--ink); }
+.code button { font-size: 12px; padding: 3px 10px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Ave Maria Orbits</h1>
+    <p>Mendelssohn's Ave Maria, complete, and two shorter excerpts. Each sung voice turns around the vowel it sings, on a sphere sized by its pitch: higher notes orbit farther out. Each consonant gives the voice a quick turn. The bass or organ turns the whole frame. The outer sphere carries the map of the sounds, which is explained below the drawing. Rendered with WebGL2 and the GLSL shaders listed below.</p>
+  </header>
+
+  <div class="stage">
+    <div class="viewcol">
+    <div class="view" id="view">
+      <canvas id="gl" aria-label="Orbits of the voices on nested pitch spheres. Drag to turn, scroll or pinch to zoom." role="img"></canvas>
+      <canvas id="labels" aria-hidden="true"></canvas>
+    </div>
+    <div class="caption" id="caption" aria-live="polite"></div>
+    </div>
+
+    <form class="panel" id="controls" onsubmit="return false">
+      <div class="field">
+        <span class="label">Piece</span>
+        <div class="pieces" role="group" aria-label="Piece">
+          <button type="button" id="p-mendelssohnFull" aria-pressed="true">Mendelssohn, complete</button>
+          <button type="button" id="p-mendelssohn" aria-pressed="false">Mendelssohn, bars 1–22</button>
+          <button type="button" id="p-schubert" aria-pressed="false">Schubert, bars 3–8</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Playback</span>
+        <div class="row">
+          <button type="button" id="play">Play with sound</button>
+          <button type="button" id="stop" disabled>Stop</button>
+        </div>
+        <input type="range" id="time" min="0" max="1000" value="1000" aria-label="Time in the piece">
+        <span class="val" id="timeVal"></span>
+      </div>
+      <div class="field">
+        <label class="label" for="trail">Trail</label>
+        <input type="range" id="trail" min="1" max="100" value="100">
+        <span class="val" id="trailVal"></span>
+      </div>
+      <div class="field">
+        <label class="label" for="width">Line width</label>
+        <input type="range" id="width" min="5" max="60" value="30">
+      </div>
+      <div class="field">
+        <span class="label">Show</span>
+        <div class="row">
+          <button type="button" id="t-shells" aria-pressed="true">Shells</button>
+          <button type="button" id="t-frame" aria-pressed="true">Frame</button>
+          <button type="button" id="t-areas" aria-pressed="true">Areas</button>
+          <button type="button" id="t-labels" aria-pressed="true">Labels</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">Voices</span>
+        <div class="legend" id="legend"></div>
+      </div>
+      <p class="note" id="pieceNote"></p>
+    </form>
+  </div>
+
+  <section class="map">
+    <h2>The map of the sounds</h2>
+    <ul>
+      <li><b>Front to back:</b> where in the mouth a consonant is formed. The lines divide the sphere into four areas: lips, tongue tip, tongue back and throat. These names are for consonants. For vowels the same axis means tongue front or tongue back, so [i] lies in the area named lips and [u] in the area named throat.</li>
+      <li><b>Up and down:</b> for vowels, how far the mouth closes: the closed [i] and [u] are high and the open [a] is low. For consonants, how freely the air flows: full stops such as p, t and k are at the top, then hissing sounds such as s and f, then m and n, then r and l.</li>
+      <li><b>Near side and far side:</b> vowels with spread lips and voiced consonants are on one side. Vowels with rounded lips and voiceless consonants are on the other side.</li>
+      <li><b>Rings and diamonds:</b> a ring marks the place of a vowel and lights up while the vowel is sung. A diamond marks the place of a consonant and flashes when it sounds. The glides j and w are short forms of i and u, so they share those two places.</li>
+    </ul>
+    <p>A mark shows the place of a sound on the map. The axis a voice really turns around is that place seen in the voice's own moving frame, so it drifts away from the mark as the piece goes on. For the same reason, two consonants formed at the same place kick the voice in the same direction only in the voice's own frame, not on the drawing. In the Latin text of the Mendelssohn, about six in ten consonants are tongue-tip sounds (r, n, s, t, d, l), so the diamonds in that area flash most often.</p>
+  </section>
+
+  <section>
+    <h2>The shaders</h2>
+    <p>Three GLSL ES 3.00 programs. The ribbon shader turns each orbit, stored as a line of points with their neighbours, into a strip of constant screen width and reveals it by time. The shell shader ray-traces the pitch spheres and paints the phonetic areas in one fullscreen pass. The head shader draws the current note of each voice as a glowing point.</p>
+    <div class="shaders" id="shaderList"></div>
+  </section>
+</div>
+
+<!-- ============ GLSL ============ -->
+<script type="x-shader/x-vertex" id="ribbon.vert">#version 300 es
+// Orbit ribbons: each point is drawn twice (side -1 / +1) and pushed apart on screen,
+// so lines keep a constant pixel width at any zoom.
+precision highp float;
+in vec3 a_pos;      // point on its pitch sphere (|a_pos| = radius from pitch)
+in vec3 a_prev;     // previous point of the same orbit
+in vec3 a_next;     // next point of the same orbit
+in float a_side;    // -1 or +1
+in float a_t;       // time of the point, in whole notes
+in vec3 a_col;      // voice or phrase colour
+in vec4 a_info;     // x: consonant turn (1) or vowel turn (0), y: rest (1), z: pitch 0..1, w: frame line (1)
+uniform mat4 u_view, u_proj;
+uniform vec2 u_res;        // drawing buffer size in pixels
+uniform float u_time;      // playhead, whole notes
+uniform float u_trail;     // bright trail length, whole notes
+uniform float u_width;     // base width in pixels
+uniform float u_hideRests; // 1 when several voices share the stage
+uniform float u_past;      // brightness of everything older than the trail
+out vec3 v_col;
+out float v_side, v_alpha, v_glow;
+
+vec2 screen(vec4 c) { return c.xy / c.w * vec2(u_res.x / u_res.y, 1.0); }
+
+void main() {
+  mat4 vp = u_proj * u_view;
+  vec4 c = vp * vec4(a_pos, 1.0);
+  vec2 s = screen(c), sp = screen(vp * vec4(a_prev, 1.0)), sn = screen(vp * vec4(a_next, 1.0));
+  vec2 d1 = s - sp, d2 = sn - s;
+  vec2 t = (length(d1) > 1e-6 ? normalize(d1) : vec2(0.0)) + (length(d2) > 1e-6 ? normalize(d2) : vec2(0.0));
+  t = length(t) > 1e-6 ? normalize(t) : vec2(1.0, 0.0);
+  vec2 n = vec2(-t.y, t.x) / vec2(u_res.x / u_res.y, 1.0);
+  float w = u_width * mix(1.0, 0.45, a_info.x) * mix(0.75, 1.25, a_info.z) * mix(1.0, 0.7, a_info.w);
+  c.xy += n * a_side * w / u_res.y * c.w;
+  gl_Position = c;
+
+  float age = u_time - a_t;
+  float alpha = age < 0.0 ? 0.0 : (age < u_trail ? 1.0 : u_past);        // future hidden, trail bright, past faint
+  alpha *= 1.0 - a_info.y * u_hideRests;
+  vec3 eye = (u_view * vec4(a_pos, 1.0)).xyz, mid = (u_view * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+  alpha *= clamp(0.62 + (eye.z - mid.z) * 0.55, 0.22, 1.0);              // far side of the sphere dimmer
+  v_alpha = alpha * mix(1.0, 0.55, a_info.w);
+  v_glow = age >= 0.0 ? exp(-age * 18.0) : 0.0;                          // flash at the playhead
+  v_col = a_col;
+  v_side = a_side;
+}
+</script>
+<script type="x-shader/x-fragment" id="ribbon.frag">#version 300 es
+precision highp float;
+in vec3 v_col;
+in float v_side, v_alpha, v_glow;
+out vec4 o;
+void main() {
+  float e = 1.0 - abs(v_side);                 // 1 in the middle of the ribbon, 0 at its edges
+  float core = smoothstep(0.35, 0.85, e);
+  float halo = e * e;
+  vec3 col = v_col * (0.55 + 0.8 * core) + vec3(v_glow * core);
+  o = vec4(col * v_alpha * (0.35 * halo + 0.75 * core), 1.0);   // additive blending: rgb carries the light
+}
+</script>
+<script type="x-shader/x-vertex" id="screen.vert">#version 300 es
+// One triangle that covers the screen.
+precision highp float;
+out vec2 v_ndc;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)) * 2.0 - 1.0;
+  v_ndc = p;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+</script>
+<script type="x-shader/x-fragment" id="shell.frag">#version 300 es
+// Pitch shells and phonetic areas: glass spheres at the radius of each octave of the tonic, ray-traced per pixel.
+// The outer sphere also carries the map of the sounds.
+precision highp float;
+in vec2 v_ndc;
+uniform mat4 u_invViewProj;
+uniform vec3 u_eye;
+uniform float u_shells[4];   // radii, 0 = unused
+uniform float u_show;        // 0 hides the shells, keeps the ground
+uniform float u_areas;       // 0 hides the phonetic areas
+uniform vec4 u_vow[16];      // xyz: place of a vowel on the outer sphere, w: how strongly it is sung now (0..1)
+uniform int u_nVow;
+uniform float u_zone[3];     // borders between lips | tongue tip | tongue back | throat: longitude on the near side, radians
+out vec4 o;
+
+// Phonetic areas. Vowels and consonants share one map on the three axes of the sphere:
+//   x: formed at the front of the mouth (-) to the back (+): lips | tongue tip | tongue back | throat
+//   y: mouth open (-) to closed (+)
+//   z: vowels with rounded lips, voiceless consonants (-) to vowels with spread lips, voiced consonants (+)
+vec3 areaColour(vec3 n) {
+  vec3 c = mix(vec3(1.0, 0.70, 0.38), vec3(0.38, 0.62, 1.0), smoothstep(-0.55, 0.55, n.x));   // front amber, back blue
+  c = mix(c, vec3(0.80, 0.46, 0.98), 0.55 * smoothstep(0.1, -0.6, n.z));                      // rounded lips: violet
+  return c * (0.8 + 0.3 * n.y);                                                               // closed vowels brighter
+}
+vec3 areas(vec3 n) {
+  vec3 c = areaColour(n);
+  float wash = 0.12;
+  float rxz = max(length(n.xz), 1e-4), lon = asin(clamp(n.x / rxz, -1.0, 1.0));   // the far side mirrors the near side
+  float line = smoothstep(0.010, 0.0, abs(n.z));                                  // near side | far side
+  for (int i = 0; i < 3; i++) line = max(line, smoothstep(0.010, 0.0, abs(lon - u_zone[i]) * rxz));
+  float border = line * 0.34 * smoothstep(0.95, 0.84, abs(n.y));                  // the lines fade towards the poles
+  vec3 acc = c * wash + vec3(0.6, 0.66, 0.85) * border;
+  for (int i = 0; i < 16; i++) {
+    if (i >= u_nVow) break;
+    float ang = acos(clamp(dot(n, u_vow[i].xyz), -1.0, 1.0));
+    float spot = exp(-ang * ang / 0.045), ring = smoothstep(0.03, 0.0, abs(ang - 0.30));     // the vowel's own patch
+    acc += areaColour(u_vow[i].xyz) * (spot * (0.16 + 0.60 * u_vow[i].w) + ring * (0.16 + 0.45 * u_vow[i].w));
+  }
+  return acc;
+}
+
+float rim(vec3 ro, vec3 rd, float r) {
+  float b = dot(ro, rd), c = dot(ro, ro) - r * r, h = b * b - c;
+  if (h < 0.0 || r <= 0.0) return 0.0;
+  h = sqrt(h);
+  float acc = 0.0;
+  for (int k = 0; k < 2; k++) {                 // near and far wall of the sphere
+    float t = k == 0 ? -b - h : -b + h;
+    if (t < 0.0) continue;
+    vec3 nrm = normalize(ro + rd * t);
+    float f = pow(1.0 - abs(dot(nrm, rd)), 4.0);  // Fresnel: bright at grazing angles
+    acc += f * (k == 0 ? 1.0 : 0.45);
+  }
+  return acc;
+}
+
+void main() {
+  vec4 a = u_invViewProj * vec4(v_ndc, -1.0, 1.0), b = u_invViewProj * vec4(v_ndc, 1.0, 1.0);
+  vec3 ro = u_eye, rd = normalize(b.xyz / b.w - a.xyz / a.w);
+  vec3 ground = mix(vec3(0.027, 0.039, 0.07), vec3(0.05, 0.065, 0.11), 1.0 - length(v_ndc) * 0.6);
+  float glass = rim(ro, rd, 1.0) * 0.38;
+  for (int i = 0; i < 4; i++) glass += rim(ro, rd, u_shells[i]) * 0.28;
+  // equator of the outer sphere: the circle of fifths of the bass
+  float t = -ro.y / rd.y;
+  if (t > 0.0) { float d = abs(length((ro + rd * t).xz) - 1.0); glass += smoothstep(0.012, 0.0, d) * 0.35; }
+  vec3 tint = vec3(0.0);
+  float bq = dot(ro, rd), hq = bq * bq - (dot(ro, ro) - 1.0);
+  if (u_areas > 0.0 && hq > 0.0) {                 // near and far wall of the outer sphere
+    hq = sqrt(hq);
+    tint = areas(normalize(ro + rd * (-bq - hq))) + areas(normalize(ro + rd * (-bq + hq))) * 0.45;
+  }
+  o = vec4(ground + vec3(0.55, 0.62, 0.85) * glass * u_show + tint * u_areas, 1.0);
+}
+</script>
+<script type="x-shader/x-vertex" id="head.vert">#version 300 es
+// The note each voice sings right now, as a point sprite.
+precision highp float;
+in vec3 a_pos;
+in vec3 a_col;
+uniform mat4 u_view, u_proj;
+uniform float u_size;
+out vec3 v_col;
+void main() {
+  gl_Position = u_proj * u_view * vec4(a_pos, 1.0);
+  gl_PointSize = u_size / gl_Position.w;
+  v_col = a_col;
+}
+</script>
+<script type="x-shader/x-fragment" id="head.frag">#version 300 es
+precision highp float;
+in vec3 v_col;
+out vec4 o;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  float g = exp(-d * d * 5.0) + smoothstep(0.32, 0.22, d);
+  o = vec4((v_col * 0.8 + 0.5) * g, 1.0);
+}
+</script>
+
+<script src="music-core.js" charset="utf-8"></script>
+<script>
+(function () {
+  'use strict';
+  const C = window.MusicCore;
+  const $ = id => document.getElementById(id);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // voice colours tuned for additive light on the night ground
+  const COL = { '--w1': [1.0, 0.78, 0.36], '--w2': [0.33, 0.9, 0.78], '--w3': [0.66, 0.55, 1.0], '--w4': [0.36, 0.6, 1.0], '--w5': [1.0, 0.45, 0.6], '--w6': [0.65, 0.9, 0.4] };
+  const PHRASE = ['--w1', '--w2', '--w3', '--w5', '--w4', '--w6'];
+  const FRAME_COL = [0.55, 0.6, 0.72];
+  const hex = c => '#' + c.map(x => Math.round(Math.min(1, x) * 255).toString(16).padStart(2, '0')).join('');
+
+  const cv = $('gl'), lab = $('labels'), view = $('view');
+  const gl = cv.getContext('webgl2', { antialias: true, premultipliedAlpha: false });
+  if (!gl) { $('caption').innerHTML = '<span class="err">This browser has no WebGL2, so the sphere cannot be drawn here.</span>'; return; }
+
+  // ---------- shader setup ----------
+  const src = id => $(id).textContent.trim();
+  function program(vs, fs) {
+    const mk = (type, s) => { const sh = gl.createShader(type); gl.shaderSource(sh, s); gl.compileShader(sh); if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh)); return sh; };
+    const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, src(vs))); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, src(fs))); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace(/\[0\]$/, ''); u[nm] = gl.getUniformLocation(p, nm); }
+    return { p, u, a: name => gl.getAttribLocation(p, name) };
+  }
+  let RIB, SHELL, HEAD;
+  try { RIB = program('ribbon.vert', 'ribbon.frag'); SHELL = program('screen.vert', 'shell.frag'); HEAD = program('head.vert', 'head.frag'); }
+  catch (e) { $('caption').innerHTML = ''; const s = document.createElement('span'); s.className = 'err'; s.textContent = 'Shader error: ' + e.message; $('caption').appendChild(s); return; }
+
+  // ---------- geometry from the orbit model ----------
+  const STRIDE = 18; // pos3 prev3 next3 side1 t1 col3 info4
+  let G = null; // { vao, buf, strips:[{first,count}], M, piece, heads }
+  function buildGeometry(id) {
+    C.setLayout('depth'); C.usePiece(id);
+    const M = C.build(), st = C.state(), P = st.PIECE, multi = P.voices.length > 1;
+    const lines = [];
+    const mk = (voice, run) => ({ pts: run.map(q => q.p), info: run.map(q => [q.kind === 'c' ? 1 : 0, q.syl < 0 ? 1 : 0]), t: run.map(q => q.t),
+      col: run.map(q => multi ? COL[voice.col] : COL[PHRASE[Math.max(0, C.phraseOf(voice, q.syl)) % PHRASE.length]]), frame: 0 });
+    M.voices.forEach((v, j) => {
+      const voice = P.voices[j];
+      if (!multi) { lines.push(mk(voice, v.pts)); return; }
+      let run = [];
+      for (const q of v.pts) { if (q.syl < 0) { if (run.length > 1) lines.push(mk(voice, run)); run = []; } else run.push(q); }
+      if (run.length > 1) lines.push(mk(voice, run));
+    });
+    lines.push({ pts: M.fpts.map(q => q.f), info: M.fpts.map(() => [0, 0]), t: M.fpts.map(q => q.t), col: M.fpts.map(() => FRAME_COL), frame: 1 });
+    const total = lines.reduce((s, l) => s + l.pts.length * 2, 0), data = new Float32Array(total * STRIDE), strips = [];
+    let o = 0, first = 0;
+    for (const l of lines) {
+      const n = l.pts.length;
+      for (let i = 0; i < n; i++) {
+        const p = l.pts[i], pr = l.pts[Math.max(0, i - 1)], nx = l.pts[Math.min(n - 1, i + 1)], r = Math.hypot(p[0], p[1], p[2]);
+        for (const side of [-1, 1]) {
+          data.set(p, o); data.set(pr, o + 3); data.set(nx, o + 6); data[o + 9] = side; data[o + 10] = l.t[i];
+          data.set(l.col[i], o + 11); data[o + 14] = l.info[i][0]; data[o + 15] = l.info[i][1]; data[o + 16] = Math.max(0, (r - 0.3) / 0.7); data[o + 17] = l.frame;
+          o += STRIDE;
+        }
+      }
+      strips.push({ first, count: n * 2, frame: l.frame }); first += n * 2;
+    }
+    if (G) { gl.deleteBuffer(G.buf); gl.deleteVertexArray(G.vao); }
+    const vao = gl.createVertexArray(), buf = gl.createBuffer();
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const attr = (name, size, off) => { const loc = RIB.a(name); if (loc < 0) return; gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, STRIDE * 4, off * 4); };
+    attr('a_pos', 3, 0); attr('a_prev', 3, 3); attr('a_next', 3, 6); attr('a_side', 1, 9); attr('a_t', 1, 10); attr('a_col', 3, 11); attr('a_info', 4, 14);
+    gl.bindVertexArray(null);
+    // heads: one point per voice, rewritten every frame
+    const hvao = G ? G.hvao : gl.createVertexArray(), hbuf = G ? G.hbuf : gl.createBuffer();
+    gl.bindVertexArray(hvao); gl.bindBuffer(gl.ARRAY_BUFFER, hbuf);
+    const hp = HEAD.a('a_pos'), hc = HEAD.a('a_col');
+    gl.enableVertexAttribArray(hp); gl.vertexAttribPointer(hp, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(hc); gl.vertexAttribPointer(hc, 3, gl.FLOAT, false, 24, 12);
+    gl.bindVertexArray(null);
+    G = { vao, buf, strips, M, P, st, multi, hvao, hbuf, verts: total };
+    // the places of the vowels this piece uses, and for each voice which place each syllable turns around
+    const cmap = new Map(); G.cons = [];
+    M.voices.forEach(v => v.cons.forEach(c => { if (!cmap.has(c.ph)) { cmap.set(c.ph, G.cons.length); G.cons.push({ ph: c.ph, d: C.axisOf(c.ph) }); } }));
+    G.consAt = M.voices.map(v => v.cons.map(c => [c.t, cmap.get(c.ph)]));
+    const places = new Map(); G.vowels = [];
+    G.sylPlace = P.voices.map(v => v.syl.map(s => { const d = C.axisOf(s[2]), k = d.map(x => x.toFixed(3)).join(); if (!places.has(k)) { places.set(k, G.vowels.length); G.vowels.push({ d, t: new Set(), act: 0 }); } const i = places.get(k); G.vowels[i].t.add(s[2]); return i; }));
+    $('time').max = String(Math.round(M.T * 1000)); $('time').value = $('time').max;
+    legend();
+  }
+
+  // ---------- camera ----------
+  const cam = { yaw: 0.9, pitch: 0.42, dist: 3.4 };
+  const persp = (fov, asp, n, f) => { const t = 1 / Math.tan(fov / 2); return [t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; };
+  function lookAt(e) {
+    const z = norm(e), x = norm(cross([0, 1, 0], z)), y = cross(z, x);
+    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
+  }
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const n = Math.hypot(...a); return a.map(x => x / n); };
+  function mul(a, b) { const r = new Array(16).fill(0); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) r[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return r; }
+  function inv(m) { // general 4x4 inverse
+    const a = m, r = new Array(16);
+    r[0] = a[5]*a[10]*a[15]-a[5]*a[11]*a[14]-a[9]*a[6]*a[15]+a[9]*a[7]*a[14]+a[13]*a[6]*a[11]-a[13]*a[7]*a[10];
+    r[4] = -a[4]*a[10]*a[15]+a[4]*a[11]*a[14]+a[8]*a[6]*a[15]-a[8]*a[7]*a[14]-a[12]*a[6]*a[11]+a[12]*a[7]*a[10];
+    r[8] = a[4]*a[9]*a[15]-a[4]*a[11]*a[13]-a[8]*a[5]*a[15]+a[8]*a[7]*a[13]+a[12]*a[5]*a[11]-a[12]*a[7]*a[9];
+    r[12] = -a[4]*a[9]*a[14]+a[4]*a[10]*a[13]+a[8]*a[5]*a[14]-a[8]*a[6]*a[13]-a[12]*a[5]*a[10]+a[12]*a[6]*a[9];
+    r[1] = -a[1]*a[10]*a[15]+a[1]*a[11]*a[14]+a[9]*a[2]*a[15]-a[9]*a[3]*a[14]-a[13]*a[2]*a[11]+a[13]*a[3]*a[10];
+    r[5] = a[0]*a[10]*a[15]-a[0]*a[11]*a[14]-a[8]*a[2]*a[15]+a[8]*a[3]*a[14]+a[12]*a[2]*a[11]-a[12]*a[3]*a[10];
+    r[9] = -a[0]*a[9]*a[15]+a[0]*a[11]*a[13]+a[8]*a[1]*a[15]-a[8]*a[3]*a[13]-a[12]*a[1]*a[11]+a[12]*a[3]*a[9];
+    r[13] = a[0]*a[9]*a[14]-a[0]*a[10]*a[13]-a[8]*a[1]*a[14]+a[8]*a[2]*a[13]+a[12]*a[1]*a[10]-a[12]*a[2]*a[9];
+    r[2] = a[1]*a[6]*a[15]-a[1]*a[7]*a[14]-a[5]*a[2]*a[15]+a[5]*a[3]*a[14]+a[13]*a[2]*a[7]-a[13]*a[3]*a[6];
+    r[6] = -a[0]*a[6]*a[15]+a[0]*a[7]*a[14]+a[4]*a[2]*a[15]-a[4]*a[3]*a[14]-a[12]*a[2]*a[7]+a[12]*a[3]*a[6];
+    r[10] = a[0]*a[5]*a[15]-a[0]*a[7]*a[13]-a[4]*a[1]*a[15]+a[4]*a[3]*a[13]+a[12]*a[1]*a[7]-a[12]*a[3]*a[5];
+    r[14] = -a[0]*a[5]*a[14]+a[0]*a[6]*a[13]+a[4]*a[1]*a[14]-a[4]*a[2]*a[13]-a[12]*a[1]*a[6]+a[12]*a[2]*a[5];
+    r[3] = -a[1]*a[6]*a[11]+a[1]*a[7]*a[10]+a[5]*a[2]*a[11]-a[5]*a[3]*a[10]-a[9]*a[2]*a[7]+a[9]*a[3]*a[6];
+    r[7] = a[0]*a[6]*a[11]-a[0]*a[7]*a[10]-a[4]*a[2]*a[11]+a[4]*a[3]*a[10]+a[8]*a[2]*a[7]-a[8]*a[3]*a[6];
+    r[11] = -a[0]*a[5]*a[11]+a[0]*a[7]*a[9]+a[4]*a[1]*a[11]-a[4]*a[3]*a[9]-a[8]*a[1]*a[7]+a[8]*a[3]*a[5];
+    r[15] = a[0]*a[5]*a[10]-a[0]*a[6]*a[9]-a[4]*a[1]*a[10]+a[4]*a[2]*a[9]+a[8]*a[1]*a[6]-a[8]*a[2]*a[5];
+    const d = a[0]*r[0]+a[1]*r[4]+a[2]*r[8]+a[3]*r[12]; return r.map(x => x / d);
+  }
+
+  // ---------- state & controls ----------
+  let lastCap = '';
+  const S = { time: null, trail: Infinity, width: 30, shells: true, frame: true, areas: true, labels: true, playing: false, userTurned: false };
+  function legend() {
+    const L = $('legend'); L.innerHTML = '';
+    const add = (name, c) => { const s = document.createElement('span'); const i = document.createElement('i'); i.style.background = hex(c); s.append(i, document.createTextNode(name)); L.appendChild(s); };
+    if (G.multi) { const seen = new Set(); G.P.voices.forEach(v => { const n = v.group || v.name; if (!seen.has(n)) { seen.add(n); add(n, COL[v.col]); } }); }
+    else G.P.lines.forEach((n, i) => add(n, COL[PHRASE[i % PHRASE.length]]));
+    add(G.P.frameName, FRAME_COL);
+    $('pieceNote').textContent = G.P.title + '. ' + G.P.note;
+  }
+  const pressed = (id, on) => $(id).setAttribute('aria-pressed', String(on));
+  const IDS = ['mendelssohnFull', 'mendelssohn', 'schubert'];
+  function setPiece(id) { stop(); buildGeometry(id); IDS.forEach(k => pressed('p-' + k, k === id)); S.time = null; S.trail = G.P.long ? 1.5 : Infinity; $('trail').value = G.P.long ? '50' : '100'; $('time').value = $('time').max; caption(null); lastCap = 'idle' + G.P.title; syncLabels(); }
+  IDS.forEach(k => { $('p-' + k).onclick = () => setPiece(k); });
+  ['shells', 'frame', 'areas', 'labels'].forEach(k => { $('t-' + k).onclick = () => { S[k] = !S[k]; pressed('t-' + k, S[k]); }; });
+  $('time').oninput = () => { if (S.playing) stop(); const v = +$('time').value / 1000; S.time = v >= G.M.T - 1e-3 ? null : v; syncLabels(); };
+  $('trail').oninput = () => { const v = +$('trail').value; S.trail = v >= 100 ? Infinity : v / 100 * 3; syncLabels(); };
+  $('width').oninput = () => { S.width = +$('width').value; };
+  function syncLabels() {
+    const t = S.time === null ? G.M.T : S.time; let barNo;
+    if (G.P.barStarts) { const bsr = G.P.barStarts; let i = 0; while (i < bsr.length - 2 && bsr[i + 1] <= t + 1e-9) i++; barNo = i + 1; }
+    else { const len = G.P.barLen || 1, bars = Math.round(G.M.T / len); barNo = Math.min(bars - 1, Math.floor(t / len + 1e-9)) + (G.P.firstBar || 1); }
+    const mins = t * G.P.whole, clock = `${Math.floor(mins / 60)}:${String(Math.floor(mins % 60)).padStart(2, '0')}`;
+    $('timeVal').textContent = `bar ${barNo}${(G.P.repaired || []).includes(barNo) ? ' (repaired)' : ''} · ${clock} of ${Math.floor(G.M.T * G.P.whole / 60)}:${String(Math.floor(G.M.T * G.P.whole % 60)).padStart(2, '0')}`;
+    $('trailVal').textContent = S.trail === Infinity ? 'whole piece' : `${S.trail.toFixed(2)} whole notes`;
+  }
+
+  // ---------- audio ----------
+  let ac = null, nodes = new Set(), t0 = 0;
+  function tone(m, start, len, type, vol, out) {
+    const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.value = C.hz(m);
+    g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(vol, start + 0.03); g.gain.setValueAtTime(vol, start + Math.max(0.03, len - 0.06)); g.gain.linearRampToValueAtTime(0, start + len);
+    o.connect(g).connect(out); o.start(start); o.stop(start + len + 0.02); nodes.add(o); o.onended = () => nodes.delete(o);
+  }
+  let queue = [], qi = 0, mix = null;
+  function stop() { nodes.forEach(n => { try { n.stop(); } catch (e) {} }); nodes.clear(); if (mix) { mix.disconnect(); mix = null; } queue = []; qi = 0; S.playing = false; $('play').disabled = false; $('stop').disabled = true; }
+  function pump() {   // start the notes that begin within the next 2.5 seconds
+    const W = G.P.whole, now = ac.currentTime, horizon = now + 2.5;
+    while (qi < queue.length && t0 + queue[qi].a * W < horizon) {
+      const e = queue[qi++], a = t0 + e.a * W, b = a + (e.b - e.a) * W * e.k;
+      if (b <= now + 0.05) continue;                       // already over (the tab was asleep): skip it
+      tone(e.m, Math.max(now, a), b - Math.max(now, a), e.type, e.vol, e.out);
+    }
+  }
+  // the frame loop sleeps in a hidden tab; this timer keeps the sound going there and ends the piece on time
+  setInterval(() => { if (!S.playing) return; pump(); if ((ac.currentTime - t0) / G.P.whole >= G.M.T) { stop(); S.time = null; } }, 250);
+  $('stop').onclick = () => { stop(); S.time = null; $('time').value = $('time').max; syncLabels(); };
+  $('play').onclick = async () => {
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    if (!ac) ac = new AC(); await ac.resume();
+    const from = S.time === null ? 0 : S.time, W = G.P.whole;
+    t0 = ac.currentTime + 0.15 - from * W;
+    const out = mix = ac.createGain(); out.gain.value = 1 / Math.sqrt(G.P.voices.length); out.connect(ac.destination);
+    queue = []; qi = 0;
+    G.M.voices.forEach(v => v.segs.forEach(s => { if (s.midi === null || s.t1 <= from) return; queue.push({ a: Math.max(s.t0, from), b: s.t1, m: s.midi, type: 'triangle', vol: 0.16, out, k: 1 }); }));
+    G.M.frame.forEach(b => { if (b.t1 <= from) return; queue.push({ a: Math.max(b.t0, from), b: b.t1, m: b.midi + G.P.bassUp, type: 'sine', vol: 0.12, out: ac.destination, k: 0.9 }); });
+    queue.sort((x, y) => x.a - y.a); pump();
+    if (S.trail === Infinity) { S.trail = G.multi ? 0.75 : 1.5; $('trail').value = String(Math.round(S.trail / 3 * 100)); }
+    S.playing = true; $('play').disabled = true; $('stop').disabled = false;
+  };
+
+  // ---------- interaction ----------
+  let drag = null;
+  view.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; view.setPointerCapture(e.pointerId); S.userTurned = true; });
+  view.addEventListener('pointermove', e => { if (!drag) return; cam.yaw -= (e.clientX - drag[0]) * 0.008; cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + (e.clientY - drag[1]) * 0.008)); drag = [e.clientX, e.clientY]; });
+  view.addEventListener('pointerup', () => drag = null); view.addEventListener('pointercancel', () => drag = null);
+  view.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(1.8, Math.min(7, cam.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+
+  // ---------- caption ----------
+  const name = m => G.st.PC[m % 12] + (Math.floor(m / 12) - 1);
+  function caption(t) {
+    const el = $('caption'); el.innerHTML = '';
+    if (t === null) { const b = document.createElement('b'); b.textContent = G.P.caption + ' '; el.append(b, document.createTextNode(`${G.P.voices.length} voice${G.multi ? 's' : ''} · ${(G.verts / 2).toLocaleString()} points on the GPU`)); return; }
+    const groups = new Map();
+    G.M.voices.forEach((v, j) => {
+      const s = v.segs.find(x => t >= x.t0 && t < x.t1); if (!s || s.syl < 0) return;
+      const row = G.P.voices[j].syl[s.syl], k = row[0] + row.join('');
+      if (!groups.has(k)) groups.set(k, { text: row[0], ipa: '[' + (row[1] + ' ' + row[2] + ' ' + row[3]).replace(/\s+/g, '') + ']', who: [] });
+      groups.get(k).who.push(G.multi ? G.P.voices[j].short : name(s.midi));
+    });
+    const fr = G.M.frame.find(x => t >= x.t0 && t < x.t1);
+    let first = true;
+    groups.forEach(g => { if (!first) el.append(document.createTextNode('  ·  ')); first = false; const b = document.createElement('b'); b.textContent = g.text + ' '; el.append(b, document.createTextNode(g.ipa + ' ' + g.who.join(' '))); });
+    el.append(document.createTextNode(`${groups.size ? '  ·  ' : 'rest  ·  '}${G.multi ? 'organ' : 'bass'} ${fr ? name(fr.midi) : ''}`));
+  }
+
+  // ---------- render loop ----------
+  const ctx2 = lab.getContext('2d');
+  
+  function frame() {
+    const dpr = Math.min(2, devicePixelRatio || 1), w = Math.round(view.clientWidth * dpr), h = Math.round(view.clientHeight * dpr);
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; lab.width = w; lab.height = h; }
+    if (S.playing) { pump(); const t = (ac.currentTime - t0) / G.P.whole; if (t >= G.M.T) { stop(); S.time = null; } else S.time = Math.max(0, t); $('time').value = String(Math.round((S.time === null ? G.M.T : S.time) * 1000)); }
+    if (!S.userTurned && !reduced) cam.yaw += 0.0016;
+    const eye = [cam.dist * Math.cos(cam.pitch) * Math.sin(cam.yaw), cam.dist * Math.sin(cam.pitch), cam.dist * Math.cos(cam.pitch) * Math.cos(cam.yaw)];
+    const V = lookAt(eye), Pm = persp(0.62, w / h, 0.1, 20), VP = mul(Pm, V);
+    gl.viewport(0, 0, w, h);
+    // shells + ground
+    gl.disable(gl.BLEND); gl.useProgram(SHELL.p);
+    gl.uniformMatrix4fv(SHELL.u.u_invViewProj, false, inv(VP)); gl.uniform3fv(SHELL.u.u_eye, eye); gl.uniform1f(SHELL.u.u_show, S.shells ? 1 : 0);
+    const radii = [0, 0, 0, 0]; G.P.shells.map(m => C.radiusOf(m)).filter(r => r > 0.05 && r < 0.999).slice(0, 4).forEach((r, i) => radii[i] = r);
+    gl.uniform1fv(SHELL.u.u_shells, radii);
+    // phonetic areas: each vowel's patch glows while a voice turns around it
+    const sungNow = G.vowels.map(() => 0);
+    if (S.time !== null) G.M.voices.forEach((v, j) => { const sg = v.segs.find(x => S.time >= x.t0 && S.time < x.t1); if (sg && sg.midi !== null && sg.syl >= 0) sungNow[G.sylPlace[j][sg.syl]]++; });
+    const vow = new Float32Array(64);
+    G.vowels.slice(0, 16).forEach((o, i) => { const want = sungNow[i] ? 0.45 + 0.55 * sungNow[i] / G.P.voices.length : 0; o.act += (want - o.act) * 0.18; vow.set([o.d[0], o.d[1], o.d[2], o.act], i * 4); });
+    gl.uniform1fv(SHELL.u.u_zone, C.PLACE_ZONES.slice(1).map(z => C.placeLon(z[1], true))); gl.uniform4fv(SHELL.u.u_vow, vow); gl.uniform1i(SHELL.u.u_nVow, Math.min(16, G.vowels.length)); gl.uniform1f(SHELL.u.u_areas, S.areas && G.st.LAYOUT !== 'surface' ? 1 : 0);
+    gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // ribbons, additive
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(RIB.p);
+    gl.uniformMatrix4fv(RIB.u.u_view, false, V); gl.uniformMatrix4fv(RIB.u.u_proj, false, Pm);
+    gl.uniform2f(RIB.u.u_res, w, h); gl.uniform1f(RIB.u.u_width, S.width / 10 * dpr * (G.multi ? 0.8 : 1));
+    // a long piece at rest shows its last bars bright over a faint whole, not one solid ball
+    const long = !!G.P.long, idleLong = S.time === null && long;
+    gl.uniform1f(RIB.u.u_time, S.time === null ? (long ? G.M.T : 1e6) : S.time);
+    gl.uniform1f(RIB.u.u_trail, idleLong ? Math.min(S.trail, 1e6) : S.time === null ? 1e6 : Math.min(S.trail, 1e6));
+    gl.uniform1f(RIB.u.u_past, long ? 0.045 : 0.16); gl.uniform1f(RIB.u.u_hideRests, G.multi ? 1 : 0);
+    gl.bindVertexArray(G.vao);
+    G.strips.forEach(s => { if (s.frame && !S.frame) return; gl.drawArrays(gl.TRIANGLE_STRIP, s.first, s.count); });
+    // heads
+    const heads = [];
+    if (S.time !== null) G.M.voices.forEach((v, j) => {
+      let lo = 0, hi = v.pts.length - 1; while (lo < hi) { const md = (lo + hi + 1) >> 1; if (v.pts[md].t <= S.time) lo = md; else hi = md - 1; }
+      if (G.multi && v.pts[lo].syl < 0) return;
+      heads.push(...v.pts[lo].p, ...(G.multi ? COL[G.P.voices[j].col] : [1, 1, 1]));
+    });
+    if (heads.length) {
+      gl.useProgram(HEAD.p); gl.uniformMatrix4fv(HEAD.u.u_view, false, V); gl.uniformMatrix4fv(HEAD.u.u_proj, false, Pm); gl.uniform1f(HEAD.u.u_size, 40 * dpr);
+      gl.bindVertexArray(G.hvao); gl.bindBuffer(gl.ARRAY_BUFFER, G.hbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(heads), gl.DYNAMIC_DRAW);
+      gl.drawArrays(gl.POINTS, 0, heads.length / 6);
+    }
+    gl.bindVertexArray(null);
+    // labels
+    ctx2.clearRect(0, 0, w, h);
+    if (S.labels) {
+      const proj = p => { const x = VP[0]*p[0]+VP[4]*p[1]+VP[8]*p[2]+VP[12], y = VP[1]*p[0]+VP[5]*p[1]+VP[9]*p[2]+VP[13], ww = VP[3]*p[0]+VP[7]*p[1]+VP[11]*p[2]+VP[15]; return [(x / ww * 0.5 + 0.5) * w, (0.5 - y / ww * 0.5) * h, dot(p, norm(eye))]; };
+      ctx2.textAlign = 'center'; ctx2.textBaseline = 'middle';
+      ctx2.font = `${12 * dpr}px 'Noto Sans', 'Segoe UI', 'Apple Symbols', sans-serif`;
+      if (S.areas) {
+        ctx2.font = `${10.5 * dpr}px 'JetBrains Mono', monospace`;
+        const names = [[[0, 1.13, 0], 'CLOSED'], [[0, -1.13, 0], 'OPEN'], [[0, 0.06, 1.2], 'SPREAD · VOICED'], [[0, 0.06, -1.2], 'ROUNDED · VOICELESS']];
+        C.PLACE_ZONES.forEach(([nm, a, b]) => [true, false].forEach(voiced => { const lon = C.placeLon((a + b) / 2, voiced), lat = -63 * Math.PI / 180, r = 1.07; names.push([[Math.cos(lat) * Math.sin(lon) * r, Math.sin(lat) * r, Math.cos(lat) * Math.cos(lon) * r], nm.toUpperCase(), true]); }));
+        names.forEach(([p, text, frontOnly]) => { const q = proj(p); if (frontOnly && q[2] < 0.12) return; ctx2.globalAlpha = q[2] > -0.1 ? 0.9 : 0.35; ctx2.fillStyle = '#c3cde0'; const half = ctx2.measureText(text).width / 2 + 4 * dpr; ctx2.fillText(text, Math.max(half, Math.min(w - half, q[0])), Math.max(8 * dpr, Math.min(h - 8 * dpr, q[1]))); });
+        ctx2.font = `${12 * dpr}px 'Noto Sans', 'Segoe UI', 'Apple Symbols', sans-serif`;
+      }
+      G.vowels.forEach(({ d, t }) => { const q = proj(d.map(x => x * 1.1)); ctx2.globalAlpha = q[2] > -0.1 ? 0.95 : 0.3; ctx2.fillStyle = '#e3e8f2'; ctx2.fillText([...t].sort((a, b) => a.length - b.length).join(' · '), q[0], q[1]); });
+      // consonants: a diamond at each place, flashing when the consonant sounds
+      const FLASH = 0.1, hit = G.cons.map(() => 0);
+      if (S.time !== null) G.consAt.forEach(list => {
+        let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m][0] <= S.time) lo = m + 1; else hi = m; }
+        for (let i = lo - 1; i >= 0 && S.time - list[i][0] < FLASH; i--) hit[list[i][1]] = Math.max(hit[list[i][1]], 1 - (S.time - list[i][0]) / FLASH);
+      });
+      ctx2.font = `${11 * dpr}px 'Noto Sans', 'Segoe UI', 'Apple Symbols', sans-serif`;
+      G.cons.forEach((c, i) => {
+        const q = proj(c.d), front = q[2] > -0.1, k = (2.6 + 4.5 * hit[i]) * dpr;
+        ctx2.globalAlpha = (front ? 0.8 : 0.28) + (front ? 0.2 : 0.3) * hit[i]; ctx2.fillStyle = hit[i] > 0 ? '#ffffff' : '#9db4d6';
+        ctx2.beginPath(); ctx2.moveTo(q[0], q[1] - k); ctx2.lineTo(q[0] + k, q[1]); ctx2.lineTo(q[0], q[1] + k); ctx2.lineTo(q[0] - k, q[1]); ctx2.closePath(); ctx2.fill();
+        ctx2.fillText(c.ph, q[0], q[1] + 11 * dpr);
+      });
+      ctx2.font = `${10.5 * dpr}px 'JetBrains Mono', monospace`;
+      new Set(G.P.frame.map(b => b[0] % 12)).forEach(pc => { const q = proj(C.bassAxis(pc).map(x => x * 1.14)); ctx2.globalAlpha = q[2] > -0.1 ? 0.8 : 0.25; ctx2.fillStyle = '#8b96ab'; ctx2.fillText(G.st.PC[pc], q[0], q[1]); });
+      ctx2.textAlign = 'left';
+      G.P.shells.filter(m => C.radiusOf(m) > 0.05 && C.radiusOf(m) < 0.999).forEach(m => { const r = C.radiusOf(m), q = proj([0, r, 0]); ctx2.globalAlpha = S.shells ? 0.7 : 0; ctx2.fillStyle = '#8b96ab'; ctx2.fillText(name(m), q[0] + 4 * dpr, q[1] - 6 * dpr); });
+      ctx2.globalAlpha = 1;
+    }
+    const capKey = S.time === null ? 'idle' + G.P.title : (S.time * 48 | 0) + G.P.title;
+    if (capKey !== lastCap) { caption(S.time); lastCap = capKey; syncLabels(); }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- shader listing ----------
+  [['ribbon.vert', 'Orbit ribbons, vertex'], ['ribbon.frag', 'Orbit ribbons, fragment'], ['shell.frag', 'Pitch shells and phonetic areas, fragment'], ['screen.vert', 'Fullscreen triangle, vertex'], ['head.vert', 'Voice heads, vertex'], ['head.frag', 'Voice heads, fragment']].forEach(([id, title]) => {
+    const box = document.createElement('div'); box.className = 'code';
+    const head = document.createElement('div'); head.className = 'head'; const nm = document.createElement('span'); nm.textContent = id + ' · ' + title;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = 'Copy';
+    const pre = document.createElement('pre'); pre.textContent = src(id); pre.tabIndex = 0;
+    btn.onclick = () => { const done = () => { btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1600); };
+      if (navigator.clipboard) navigator.clipboard.writeText(pre.textContent).then(done, () => { const r = document.createRange(); r.selectNodeContents(pre); const s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Selected, press copy'; });
+    };
+    head.append(nm, btn); box.append(head, pre); $('shaderList').appendChild(box);
+  });
+
+  setPiece('mendelssohnFull'); requestAnimationFrame(frame);
+})();
+</script>
