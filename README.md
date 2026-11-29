@@ -76,4 +76,4 @@ The models carry three extra values per point for use in shaders: `_TIME` (whole
 
 - **Mendelssohn, *Ave Maria* Op. 23 No. 2:** `mendelssohn/source/Mendelssohn_Ave_Maria.mxl`, an edition from the Choral Public Domain Library (CPDL). The file states: "Copyright (c) 2009. Distributed under the terms of the CPDL License (http://www.cpdl.org). This edition may be freely distributed, duplicated, performed or recorded." The note data in this repository is derived from that file.
 - **Schubert, *Ave Maria* D 839:** an excerpt of the Mutopia Project engraving, which is in the public domain.
-- **Code and pages:** no licence is chosen yet.
+- **Code and pages:** MIT License, see [LICENSE](LICENSE). The licence covers the code and the pages of this repository. It does not cover the Mendelssohn score file or the note data derived from it; the CPDL License applies to these.
